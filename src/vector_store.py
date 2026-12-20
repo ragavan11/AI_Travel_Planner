@@ -16,11 +16,16 @@ import pickle
 from typing import List, Dict, Any
 
 import numpy as np
-import faiss
+try:
+    import faiss
+except ImportError:
+    faiss = None
 
 
 class FaissVectorStore:
     def __init__(self, dimension: int):
+        if faiss is None:
+            raise RuntimeError("Install faiss-cpu to build or load the index.")
         self.dimension = dimension
         self.index = faiss.IndexFlatIP(dimension)
         self.documents: List[Dict[str, Any]] = []

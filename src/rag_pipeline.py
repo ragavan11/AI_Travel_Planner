@@ -11,6 +11,7 @@ pipeline that
      grounded in the knowledge base instead of being a pure hallucination.
 """
 
+import re
 from typing import List, Dict, Any
 
 from .embeddings import EmbeddingModel
@@ -41,6 +42,27 @@ you. Follow these rules:
 5. Keep the tone friendly and concise -- no filler text."""
 
 
+def matching_locations(destination, documents):
+    """Resolve exact labels, cities and listed region names without substring matches."""
+    def normalize(value):
+        return " ".join(re.findall(r"\w+", value.casefold()))
+
+    key = normalize(destination)
+    if not key:
+        return set()
+    matches = set()
+    for label in {doc["metadata"]["destination"] for doc in documents}:
+        parts = [part.strip() for part in label.split(",")]
+        aliases = {label, parts[0]}
+        if len(parts) > 1:
+            aliases.update(parts[1:-1])
+            aliases.update(parts[0].split("&"))
+            aliases.update(f"{alias.strip()} {parts[-1]}" for alias in list(aliases))
+        if key in {normalize(alias) for alias in aliases}:
+            matches.add(label)
+    return matches if len(matches) == 1 else set()
+
+
 class TravelPlannerRAG:
     def __init__(self, embedding_model: EmbeddingModel, vector_store: FaissVectorStore):
         self.embedding_model = embedding_model
@@ -60,16 +82,16 @@ class TravelPlannerRAG:
     def retrieve_context(
         self, destination: str, interests: List[str], duration_days: int, budget_level: str
     ) -> List[Dict[str, Any]]:
+        # Only rank documents for the selected location. A global top-k can
+        # contain zero matching chunks, even when the city is in the index.
+        locations = matching_locations(destination, self.vector_store.documents)
+        if not locations:
+            return []
         query = self._build_search_query(destination, interests, duration_days, budget_level)
-        query_embedding = self.embedding_model.encode(query)[0]
-        results = self.vector_store.search(query_embedding, top_k=config.TOP_K_RETRIEVAL)
-
-        # Prefer chunks whose destination metadata matches the requested
-        # destination (simple metadata filter layered on top of semantic
-        # search -- keeps the itinerary from mixing in an unrelated city).
-        dest_lower = destination.lower()
-        matched = [r for r in results if dest_lower in r["document"]["metadata"]["destination"].lower()]
-        return matched if matched else results
+        vector = self.embedding_model.encode(query)[0]
+        results = self.vector_store.search(vector, top_k=len(self.vector_store.documents))
+        return [r for r in results
+                if r["document"]["metadata"]["destination"] in locations][:config.TOP_K_RETRIEVAL]
 
     def _format_context(self, retrieved: List[Dict[str, Any]]) -> str:
         lines = []
@@ -91,6 +113,8 @@ class TravelPlannerRAG:
         and the retrieved context (useful for showing "sources" in the UI).
         """
         retrieved = self.retrieve_context(destination, interests, duration_days, budget_level)
+        if not retrieved:
+            raise ValueError("No matching destination in the travel knowledge base.")
         context_text = self._format_context(retrieved)
 
         user_prompt = f"""Plan a trip with these details:
