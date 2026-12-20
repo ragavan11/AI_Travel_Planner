@@ -136,3 +136,15 @@ Run `python -m unittest -v` to check the template, missing-key handling and inde
 - **Add PDF/Word export** of the generated itinerary.
 - **Add a chat-style follow-up** ("make day 2 less packed") by keeping
   conversation history and re-running `rag_pipeline.py` with the new ask.
+
+## Destination matching
+
+Open **Available destinations** in the sidebar. Choose a city or a listed region such as Kerala. The planner checks names before any model download or provider call. It searches the small local index and keeps passages only for the matched destination. For an unsupported place it asks you to select a covered city.
+
+Try Tokyo and inspect the retrieved notes. Try Reykjavík next. You should see an unsupported destination message without an API request. `python -m unittest -v` includes the real matching and prompt logic with simulated search and provider services.
+
+## Desktop and mobile previews
+
+The Project checks workflow captures desktop and mobile screenshots using demo inputs. Open a successful run in GitHub Actions and download the **screenshots** artifact, retained for 14 days. To reproduce locally, start the app using the command in the workflow, install Playwright for Python and run **python capture.py** with Google Chrome available.
+
+[Architecture](ARCHITECTURE.md) · [Demo](DEMO.md) · [Checks](TEST_RESULTS.md) · [Changes](CHANGELOG.md)

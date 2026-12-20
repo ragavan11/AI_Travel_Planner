@@ -16,7 +16,7 @@ from src import config
 from src.data_loader import load_all_documents
 from src.embeddings import EmbeddingModel
 from src.vector_store import FaissVectorStore
-from src.rag_pipeline import TravelPlannerRAG
+from src.rag_pipeline import TravelPlannerRAG, matching_locations
 
 st.set_page_config(page_title="AI Travel Planner", layout="wide")
 
@@ -51,12 +51,16 @@ st.caption("Generative AI + RAG (FAISS + sentence-transformers + LLM) travel iti
 with st.sidebar:
     st.header("Trip preferences")
 
+    catalogue = load_all_documents(config.DATA_PATH)
+    locations = sorted({doc["metadata"]["destination"] for doc in catalogue})
     destination = st.text_input(
         "Destination",
         placeholder="e.g. Goa, Paris, Tokyo, Bali...",
-        help="Works best with destinations in the knowledge base (see README), "
-        "but the LLM will do its best for any destination.",
+        help="Enter a listed destination or its city name.",
     )
+    with st.expander("Available destinations"):
+        for location in locations:
+            st.text(location)
     duration_days = st.number_input("Duration (days)", min_value=1, max_value=30, value=4)
     num_travelers = st.number_input("Number of travelers", min_value=1, max_value=20, value=2)
     budget_level = st.selectbox("Budget level", ["budget", "mid-range", "luxury"], index=1)
@@ -93,6 +97,10 @@ with st.sidebar:
 if generate_clicked:
     if not destination.strip():
         st.warning("Please enter a destination first.")
+        st.stop()
+
+    if not matching_locations(destination, catalogue):
+        st.warning("Choose a city from Available destinations. No matching travel notes were found.")
         st.stop()
 
     # Fail before downloading the model or building an index on a fresh install.
