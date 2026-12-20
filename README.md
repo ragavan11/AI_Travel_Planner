@@ -8,40 +8,23 @@ asks an **LLM** to turn that retrieved context into a personalized,
 day-wise itinerary — a complete Retrieval-Augmented Generation (RAG)
 pipeline.
 
+[Desktop preview](preview-desktop.png) · [Mobile preview](preview-mobile.png)
+
 ## Architecture
 
-```
-                ┌────────────────────────────┐
-                │ travel_knowledge_base.json │  (10 destinations: attractions,
-                └──────────┬─────────────────┘    hotels, food, transport, tips, budget)
-                           │  chunked into ~80 small documents
-                           ▼
-                ┌──────────────────────┐
-                │ sentence-transformers│  (all-MiniLM-L6-v2, 384-dim)
-                │   EmbeddingModel     │
-                └──────────┬───────────┘
-                           ▼
-                ┌─────────────────────┐
-                │   FAISS IndexFlatIP │  <-- vector database (index/)
-                └──────────┬──────────┘
-                           ▲  cosine-similarity search
-                           │
-  User input (destination, duration, budget, interests)
-                           │
-                           ▼
-                ┌─────────────────────┐
-                │   Retrieved chunks  │  (top-k relevant context)
-                └──────────┬──────────┘
-                           ▼
-                ┌─────────────────────┐
-                │   LLM (Gemini /     │  --> Day-wise itinerary,
-                │   OpenAI GPT)       │      budget breakdown, tips
-                └─────────────────────┘
-                           ▼
-                ┌─────────────────────┐
-                │   Streamlit UI      │
-                └─────────────────────┘
-```
+The bundled file contains 10 destinations and produces 160 searchable passages. Travel data is static. Check prices and availability separately before booking.
+
+~~~mermaid
+flowchart TD
+    A["Travel records"] --> B["Build 160 passages"]
+    B --> C["Local embeddings and FAISS"]
+    D["Trip preferences"] --> E{"Unique destination?"}
+    E -->|No| F["Show supported destinations"]
+    E -->|Yes| G["Rank passages"]
+    C --> G
+    G --> H["Keep only the selected location"]
+    H --> I["Generate itinerary and show sources"]
+~~~
 
 ## Project structure
 
@@ -77,7 +60,7 @@ ai-travel-planner/
    similarity), alongside their original text + metadata.
 4. **Retrieval** (`rag_pipeline.py`): the user's destination/interests/
    budget are turned into a natural-language query, embedded, and used
-   to search FAISS for the top-k most relevant chunks.
+   to search FAISS for ranked passages. Only those for the matched destination are kept, up to the configured limit.
 5. **Generation** (`llm_client.py` + `rag_pipeline.py`): the retrieved
    chunks are inserted into a prompt as grounding context, and the LLM
    (Gemini or OpenAI, your choice) generates the final itinerary.
@@ -144,6 +127,10 @@ Open **Available destinations** in the sidebar. Choose a city or a listed region
 Try Tokyo and inspect the retrieved notes. Try Reykjavík next. You should see an unsupported destination message without an API request. `python -m unittest -v` includes the real matching and prompt logic with simulated search and provider services.
 
 ## Desktop and mobile previews
+
+![Travel planner and itinerary instructions](preview-desktop.png)
+
+[Open the mobile view](preview-mobile.png)
 
 The Project checks workflow captures desktop and mobile screenshots using demo inputs. Open a successful run in GitHub Actions and download the **screenshots** artifact, retained for 14 days. To reproduce locally, start the app using the command in the workflow, install Playwright for Python and run **python capture.py** with Google Chrome available.
 
