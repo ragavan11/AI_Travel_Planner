@@ -20,9 +20,6 @@ from src.rag_pipeline import TravelPlannerRAG
 
 st.set_page_config(page_title="AI Travel Planner", layout="wide")
 
-def load_all_documents():
-    # your code here
-    pass
 
 @st.cache_resource(show_spinner="Loading embedding model...")
 def get_embedding_model() -> EmbeddingModel:
@@ -77,7 +74,7 @@ with st.sidebar:
             "sports",
             "nightlife",
             "religion & spirituality",
-            "restorants & cafes",
+            "restaurants & cafes",
             "shopping",
             "relaxation",
             "culture",
@@ -98,28 +95,40 @@ if generate_clicked:
         st.warning("Please enter a destination first.")
         st.stop()
 
+    # Fail before downloading the model or building an index on a fresh install.
+    key_name = {"gemini": "GOOGLE_API_KEY", "openai": "OPENAI_API_KEY"}.get(config.LLM_PROVIDER)
+    if not key_name:
+        st.error("Set LLM_PROVIDER to gemini or openai in .env and restart Streamlit.")
+        st.stop()
+    if not getattr(config, key_name).strip():
+        st.error(f"Set {key_name} in .env and restart Streamlit. See .env.example for setup.")
+        st.stop()
+
     try:
         embedder = get_embedding_model()
         store = get_vector_store(embedder)
         pipeline = get_rag_pipeline(embedder, store)
-    except Exception as e:
-        st.error(f"Failed to initialize the RAG pipeline: {e}")
+    except Exception:
+        st.error(
+            "Could not start the planner. Check the installed packages, the first model "
+            "download and the index. Run python -m src.build_index to rebuild it."
+        )
         st.stop()
 
     with st.spinner("Retrieving relevant travel info and generating your itinerary..."):
         try:
             result = pipeline.generate_itinerary(
-                destination=destination,
+                destination=destination.strip(),
                 duration_days=int(duration_days),
                 budget_level=budget_level,
                 interests=interests,
                 num_travelers=int(num_travelers),
             )
-        except Exception as e:
+        except Exception:
+            # Provider errors can contain request details. Keep them out of the UI.
             st.error(
-                f"Failed to generate itinerary: {e}\n\n"
-                "Check that your LLM_PROVIDER and the matching API key "
-                "(GOOGLE_API_KEY or OPENAI_API_KEY) are set correctly in .env."
+                "Could not generate the itinerary. Check your connection, provider key, "
+                "model access and usage limits. Restart Streamlit after editing .env."
             )
             st.stop()
 

@@ -49,7 +49,7 @@ pipeline.
 ai-travel-planner/
 ├── app.py                       # Streamlit UI (entry point)
 ├── requirements.txt
-├── .env.example                 # copy to .env and fill in API keys
+├── .env.example                 # copy to .env and fill in one key
 ├── data/
 │   └── travel_knowledge_base.json   # sample dataset (10 destinations)
 ├── index/                       # FAISS index gets saved here (auto-generated)
@@ -84,39 +84,46 @@ ai-travel-planner/
 
 ## Setup
 
-```bash
-# 1. Create and activate a virtual environment
-python -m venv venv
-venv\Scripts\activate          # Windows
-# source venv/bin/activate     # macOS/Linux
+Open a terminal in the repository root. Use Python 3.12 and a virtual environment.
 
-# 2. Install dependencies
-pip install -r requirements.txt
+**Windows PowerShell**
 
-# 3. Configure your API key
-copy .env.example .env         # Windows
-# cp .env.example .env         # macOS/Linux
-# then edit .env and paste in your GOOGLE_API_KEY or OPENAI_API_KEY
+~~~powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+~~~
 
-# 4. (Optional) Pre-build the FAISS index - the app will also build it
-#    automatically on first run if you skip this step.
-python -m src.build_index
+**macOS or Linux**
 
-# 5. Run the app
-streamlit run app.py
-```
+~~~sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+test -e .env || cp .env.example .env
+~~~
 
-The first run will download the `all-MiniLM-L6-v2` embedding model
-(~90 MB) from Hugging Face — this needs an internet connection once;
-after that it's cached locally.
+Choose one provider in the local `.env` file. Leave the other key blank.
 
-### Getting a free LLM API key
+| LLM_PROVIDER | Key to set | Model setting |
+|---|---|---|
+| `gemini` | [GOOGLE_API_KEY](https://aistudio.google.com/apikey) | `GEMINI_MODEL` |
+| `openai` | [OPENAI_API_KEY](https://platform.openai.com/api-keys) | `OPENAI_MODEL` |
 
-- **Gemini (recommended for students, generous free tier):**
-  https://aistudio.google.com/apikey
-- **OpenAI:** https://platform.openai.com/api-keys (requires billing setup)
+Use a model available to your account. Keep `.env` private. The selected provider receives your trip preferences and retrieved text when you generate a plan. Usage charges may apply.
 
-Set `LLM_PROVIDER=gemini` or `LLM_PROVIDER=openai` in `.env` to switch.
+### Run
+
+~~~sh
+python -m streamlit run app.py
+~~~
+
+Enter a destination such as Goa and select **Generate itinerary**. The first request downloads the embedding model and builds a local index. Restart Streamlit after changing `.env`. If you change the data or embedding model, run `python -m src.build_index` before restarting. The index builder needs no provider key.
+
+### Offline checks
+
+Run `python -m unittest -v` to check the template, missing-key handling and index setup. These tests read the bundled knowledge base and use test doubles for the interface, embeddings and vector store. They make no network requests.
 
 ## Extending the project
 
@@ -129,11 +136,3 @@ Set `LLM_PROVIDER=gemini` or `LLM_PROVIDER=openai` in `.env` to switch.
 - **Add PDF/Word export** of the generated itinerary.
 - **Add a chat-style follow-up** ("make day 2 less packed") by keeping
   conversation history and re-running `rag_pipeline.py` with the new ask.
-
-## Notes on model/version choice
-
-Package versions in `requirements.txt` were the latest stable releases
-verified at the time this project was generated. LLM model names
-(`gemini-2.5-flash`, `gpt-4o-mini`) are also kept as environment
-variables in `.env` so you can easily point to whichever current model
-your API key has access to without touching the code.
